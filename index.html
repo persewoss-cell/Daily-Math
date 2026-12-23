@@ -212,12 +212,20 @@
   @media (max-width: 560px) {
     .board[data-mode="div"] { grid-template-columns: 1fr; }
   }
-  .board[data-mode="div"] .diff-group { display: flex; flex: 1 1 240px; }
-  .board[data-mode="div"] .diff-btn { flex: 1; padding: 6px 2px; font-size: 0.8rem; white-space: nowrap; }
-  .board[data-mode="frac"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .board[data-mode="div"] .diff-group,
+  .board[data-mode="combo"] .card[data-kind="div"] .card-top .diff-group { display: flex; flex: 1 1 240px; }
+  .board[data-mode="div"] .diff-btn,
+  .board[data-mode="combo"] .card[data-kind="div"] .card-top .diff-btn { flex: 1; padding: 6px 2px; font-size: 0.8rem; white-space: nowrap; }
+  .board[data-mode="frac"],
+  .board[data-mode="combo"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @media (max-width: 820px) {
-    .board[data-mode="frac"] { grid-template-columns: 1fr; }
+    .board[data-mode="frac"],
+    .board[data-mode="combo"] { grid-template-columns: 1fr; }
   }
+  .kind-group { display: flex; }
+  .kind-group[hidden] { display: none !important; }
+  .kind-group .diff-btn { flex: 1; padding: 7px 4px; font-size: 0.9rem; font-weight: 700; }
+  .kind-group .diff-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
   .type-group { display: flex; }
   .type-group[hidden] { display: none !important; }
   .type-group .diff-btn { flex: 1; padding: 6px 4px; font-size: 0.82rem; white-space: nowrap; }
@@ -329,7 +337,19 @@
     }
   }
   /* 분수: 안내 문장 + 분수 = □ 를 가운데에 크게 */
-  .board[data-mode="frac"] .card { container-type: inline-size; }
+  .board[data-mode="frac"] .card,
+  .board[data-mode="combo"] .card { container-type: inline-size; }
+  .board[data-mode="combo"] .card { gap: 12px; }
+  .board[data-mode="combo"] .problem-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+  /* 종합: 곱셈 · 나눗셈 · 분수 숫자 크기를 비슷하게 맞춘다 */
+  .board[data-mode="combo"] .card[data-kind="mul"] .problem { font-size: clamp(2.2rem, 16cqi, 6rem); }
+  .board[data-mode="combo"] .card[data-kind="mul"] .problem .workspace { height: 60px; }
+  .board[data-mode="combo"] .card[data-kind="div"] .problem {
+    font-size: clamp(2.2rem, 16cqi, 6rem);
+    line-height: 1.1;
+    padding: 8px 0;
+  }
+  .board[data-mode="combo"] .card[data-kind="frac"] .problem,
   .board[data-mode="frac"] .problem {
     align-items: center;
     font-size: clamp(2.2rem, 18.6cqi, 7rem);
@@ -610,9 +630,11 @@
     }
     .print-problem .ld { margin-left: auto; }
     .print-sheet .ld-q, .print-sheet .ld-result { color: inherit; }
-    .print-sheet[data-mode="div"] .print-problem { min-height: 78mm; }
-    .print-sheet[data-mode="frac"] .print-problem { min-height: 80mm; align-items: center; }
-    .print-sheet[data-mode="frac"] .pp-nums { font-size: 34pt; text-align: center; margin-top: 8mm; }
+    .print-sheet[data-mode="div"] .print-problem,
+    .print-sheet[data-mode="combo"] .print-problem { min-height: 78mm; }
+    .print-sheet[data-mode="frac"] .print-problem { min-height: 80mm; }
+    .print-problem[data-kind="frac"] { align-items: center; }
+    .print-problem[data-kind="frac"] .pp-nums { font-size: 34pt; text-align: center; margin-top: 8mm; }
     .print-sheet .frac-inst { font-size: 12pt; color: #333; margin-bottom: 6mm; }
     .print-sheet .frac-box { border-color: #555; }
     .print-sheet .frac-red, .print-sheet .frac-work { color: inherit; }
@@ -667,6 +689,7 @@
       <button type="button" class="mode-tab" data-mode="mul">곱셈</button>
       <button type="button" class="mode-tab" data-mode="div">나눗셈</button>
       <button type="button" class="mode-tab" data-mode="frac">분수</button>
+      <button type="button" class="mode-tab" data-mode="combo">종합</button>
     </div>
     <div class="today">
       <span class="today-label">오늘의 문제</span>
@@ -1035,11 +1058,28 @@
       typeDefaults: ["toMixed", "toImproper", "toMixed"],
       seed: dateStr + "#frac",
       make: makeFracProblem
+    },
+    // 종합: 카드마다 곱셈 · 나눗셈 · 분수 중 하나를 골라 낸다
+    combo: {
+      name: "종합",
+      tagline: "곱셈 · 나눗셈 · 분수 골라서 풀기",
+      kinds: ["mul", "div", "frac"],
+      seed: dateStr + "#combo"
     }
   };
+  var KIND_NAMES = { mul: "곱셈", div: "나눗셈", frac: "분수" };
+
+  // 다른 종류로 바꿀 때 쓰는 기본값: 그 종류 화면에서 같은 칸의 기본 난이도 · 유형
+  function kindDefaults(kind, index) {
+    var cfg = MODES[kind];
+    return {
+      diff: cfg.defaults[Math.min(index, cfg.defaults.length - 1)],
+      type: cfg.typeDefaults ? cfg.typeDefaults[Math.min(index, cfg.typeDefaults.length - 1)] : undefined
+    };
+  }
 
   function levelName(p) {
-    if (p.kind === "mul" || p.kind === "frac") return "난이도 " + p.diff;
+    if (p.kind === "mul" || p.kind === "frac") return (mode === "combo" ? KIND_NAMES[p.kind] + " · " : "") + "난이도 " + p.diff;
     return DIV_UNITS.filter(function (u) { return u.key === p.diff; })[0].name;
   }
 
@@ -1082,7 +1122,33 @@
     } catch (err) {}
     return cfg.defaults;
   }
+  var COMBO_KEY = "daily-math-combo";
+  function loadCombo() {
+    var cfg = MODES.combo;
+    try {
+      var saved = JSON.parse(localStorage.getItem(COMBO_KEY));
+      var valid = Array.isArray(saved) && saved.length === cfg.kinds.length && saved.every(function (pick) {
+        var k = pick && MODES[pick.kind];
+        return k && cfg.kinds.indexOf(pick.kind) >= 0 &&
+          k.levels.some(function (l) { return l.key === pick.diff; }) &&
+          (!k.types || k.types.some(function (t) { return t.key === pick.type; }));
+      });
+      if (valid) return saved;
+    } catch (err) {}
+    return cfg.kinds.map(function (kind, i) {
+      var d = kindDefaults(kind, i);
+      return { kind: kind, diff: d.diff, type: d.type };
+    });
+  }
   function saveLevels(m, list) {
+    if (m === "combo") {
+      try {
+        localStorage.setItem(COMBO_KEY, JSON.stringify(list.map(function (p) {
+          return { kind: p.kind, diff: p.diff, type: p.type };
+        })));
+      } catch (err) {}
+      return;
+    }
     try {
       localStorage.setItem(LEVELS_KEYS[m], JSON.stringify(list.map(function (p) { return p.diff; })));
       if (TYPES_KEYS[m]) localStorage.setItem(TYPES_KEYS[m], JSON.stringify(list.map(function (p) { return p.type; })));
@@ -1093,8 +1159,13 @@
   Object.keys(MODES).forEach(function (m) {
     var cfg = MODES[m];
     var rng = mulberry32(hashString(cfg.seed));
-    var types = loadTypes(m);
-    var list = loadLevels(m).map(function (diff, i) { return cfg.make(diff, rng, types[i]); });
+    var list;
+    if (m === "combo") {
+      list = loadCombo().map(function (pick) { return MODES[pick.kind].make(pick.diff, rng, pick.type); });
+    } else {
+      var types = loadTypes(m);
+      list = loadLevels(m).map(function (diff, i) { return cfg.make(diff, rng, types[i]); });
+    }
     states[m] = {
       problems: list,
       history: list.map(function () { return []; }),
@@ -1123,9 +1194,11 @@
   }
   useMode(loadMode());
 
-  function replaceProblem(index, diff, rng, type) {
-    history[index].push(problems[index]);
-    problems[index] = MODES[mode].make(diff, rng, type || problems[index].type);
+  function replaceProblem(index, diff, rng, type, kind) {
+    var cur = problems[index];
+    kind = kind || cur.kind;
+    history[index].push(cur);
+    problems[index] = MODES[kind].make(diff, rng, type || (kind === cur.kind ? cur.type : undefined));
   }
 
   // 세로식 나눗셈 풀이 배치. 열은 나뉠 수의 자리(0 = 맨 앞)이고,
@@ -1370,6 +1443,29 @@
     var p = problems[index];
     var cfg = MODES[p.kind];
 
+    card.setAttribute("data-kind", p.kind);
+
+    var kindGroup = card.querySelector(".kind-group");
+    if (!kindGroup) {
+      kindGroup = document.createElement("div");
+      kindGroup.className = "kind-group diff-group";
+      kindGroup.setAttribute("role", "group");
+      kindGroup.setAttribute("aria-label", "문제 " + (index + 1) + " 종류 선택");
+      MODES.combo.kinds.forEach(function (k) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "diff-btn kind-btn";
+        btn.setAttribute("data-kind", k);
+        btn.textContent = KIND_NAMES[k];
+        kindGroup.appendChild(btn);
+      });
+      card.insertBefore(kindGroup, card.firstChild);
+    }
+    kindGroup.hidden = mode !== "combo";
+    kindGroup.querySelectorAll(".kind-btn").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-kind") === p.kind ? "true" : "false");
+    });
+
     var group = card.querySelector(".card-top .diff-group");
     if (group.getAttribute("data-mode") !== p.kind) {
       group.innerHTML = "";
@@ -1477,6 +1573,7 @@
     document.getElementById("print-sheet").setAttribute("data-mode", mode);
     problems.forEach(function (p, i) {
       var problemCard = printProblemEls[i];
+      problemCard.setAttribute("data-kind", p.kind);
       problemCard.querySelector('[data-role="label"]').textContent = "문제 " + (i + 1) + " · " + levelName(p);
       var problemCalc = problemCard.querySelector('[data-role="calc"]');
       if (p.kind === "mul") {
@@ -1831,11 +1928,23 @@
 
   board.addEventListener("click", function (e) {
     var typeBtn = e.target.closest(".type-btn");
-    var diffBtn = typeBtn ? null : e.target.closest(".diff-btn");
+    var kindBtn = e.target.closest(".kind-btn");
+    var diffBtn = typeBtn || kindBtn ? null : e.target.closest(".diff-btn");
     var actionBtn = e.target.closest("[data-action]");
     var card = e.target.closest(".card");
     if (!card) return;
     var index = Number(card.getAttribute("data-index"));
+
+    if (kindBtn) {
+      var kind = kindBtn.getAttribute("data-kind");
+      if (kind !== problems[index].kind) {
+        var d = kindDefaults(kind, index);
+        replaceProblem(index, d.diff, Math.random, d.type, kind);
+        renderCard(index);
+        saveLevels(mode, problems);
+      }
+      return;
+    }
 
     if (typeBtn) {
       var type = typeBtn.getAttribute("data-type");
@@ -1886,7 +1995,7 @@
   });
 
   function fileBase() {
-    return "daily-math-" + dateStr + ({ div: "-division", frac: "-fraction" }[mode] || "");
+    return "daily-math-" + dateStr + ({ div: "-division", frac: "-fraction", combo: "-mixed" }[mode] || "");
   }
 
   document.getElementById("save-all-problems").addEventListener("click", async function () {
